@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Neon Lane - 3D Racecar</title>
+  <style>
+    :root {
+      --bg-top: #0f2233;
+      --bg-bottom: #071017;
+      --ui-bg: rgba(8, 16, 24, 0.74);
+      --ui-border: rgba(189, 218, 255, 0.2);
+      --text: #eef7ff;
+      --muted: #9eb1c4;
+      --accent: #38d39f;
+      --danger: #ff5c5c;
+      --btn: rgba(18, 42, 63, 0.75);
+      --btn-active: rgba(56, 211, 159, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      touch-action: none;
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+      color: var(--text);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+
+    #game {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .panel {
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      min-width: 120px;
+      backdrop-filter: blur(5px);
+    }
+
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .value {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: linear-gradient(180deg, rgba(3, 9, 14, 0.25), rgba(3, 9, 14, 0.78));
+    }
+
+    .card {
+      width: min(440px, 100%);
+      background: rgba(8, 16, 24, 0.9);
+      border: 1px solid var(--ui-border);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.36);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 6vw, 40px);
+      letter-spacing: 0.02em;
+    }
+
+    p {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.4;
+    }
+
+    .actions {
+      margin-top: 16px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(17, 40, 58, 0.95);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 44px;
+    }
+
+    button:active { transform: translateY(1px); }
+
+    .primary {
+      background: linear-gradient(180deg, #46deac, #2fb68b);
+      color: #05120f;
+      border: none;
+    }
+
+    .controls {
+      position: fixed;
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      bottom: max(10px, env(safe-area-inset-bottom));
+      z-index: 25;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .steer-btn {
+      pointer-events: auto;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      background: var(--btn);
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 700;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .steer-btn.active {
+      background: var(--btn-active);
+      border-color: rgba(56, 211, 159, 0.8);
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 420px) {
+      .panel { min-width: 106px; }
+      .value { font-size: 20px; }
+      .steer-btn { width: 74px; height: 74px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud">
+    <div class="panel">
+      <div class="label">Distance</div>
+      <div class="value" id="score">0 m</div>
+    </div>
+    <div class="panel" style="text-align:right;">
+      <div class="label">Best</div>
+      <div class="value" id="best">0 m</div>
+    </div>
+  </div>
+
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <h1>Neon Lane</h1>
+      <p>Avoid obstacles, survive as speed ramps up, and chase your best distance.</p>
+      <p>Use on-screen arrows (or keyboard arrows on desktop).</p>
+      <div class="actions">
+        <button id="startBtn" class="primary">Start Race</button>
+        <button id="tiltBtn" class="hidden">Enable Tilt</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <h1 style="font-size:34px;">Crash!</h1>
+      <p id="finalScore">You drove 0 m.</p>
+      <div class="actions">
+        <button id="retryBtn" class="primary">Race Again</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" aria-label="Steering controls">
+    <button id="leftBtn" class="steer-btn" aria-label="Steer left">&#8592;</button>
+    <button id="rightBtn" class="steer-btn" aria-label="Steer right">&#8594;</button>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const finalScoreEl = document.getElementById("finalScore");
+      const startOverlay = document.getElementById("startOverlay");
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const startBtn = document.getElementById("startBtn");
+      const retryBtn = document.getElementById("retryBtn");
+      const tiltBtn = document.getElementById("tiltBtn");
+      const leftBtn = document.getElementById("leftBtn");
+      const rightBtn = document.getElementById("rightBtn");
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a141e);
+      scene.fog = new THREE.Fog(0x0a141e, 18, 120);
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 250);
+      camera.position.set(0, 6.2, 11.5);
+      camera.lookAt(0, 1, -20);
+
+      scene.add(new THREE.HemisphereLight(0xa9d6ff, 0x102030, 0.85));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      keyLight.position.set(-2, 8, 3);
+      scene.add(keyLight);
+
+      const roadWidth = 12;
+      const laneX = [-3.8, 0, 3.8];
+      const roadSegments = [];
+      const roadLength = 80;
+
+      function makeRoadTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 1024;
+        const g = c.getContext("2d");
+
+        g.fillStyle = "#1a2833";
+        g.fillRect(0, 0, c.width, c.height);
+
+        g.strokeStyle = "rgba(255,255,255,0.2)";
+        g.lineWidth = 8;
+        g.strokeRect(8, 0, c.width - 16, c.height);
+
+        g.lineWidth = 6;
+        g.setLineDash([40, 34]);
+        g.strokeStyle = "rgba(170, 220, 255, 0.55)";
+        g.beginPath();
+        g.moveTo(c.width * 0.5, 0);
+        g.lineTo(c.width * 0.5, c.height);
+        g.stroke();
+
+        for (let y = 0; y < c.height; y += 32) {
+          g.fillStyle = y % 64 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.03)";
+          g.fillRect(0, y, c.width, 16);
+        }
+
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1, 4);
+        return t;
+      }
+
+      const roadTex = makeRoadTexture();
+      const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9, metalness: 0.05 });
+      const roadGeo = new THREE.PlaneGeometry(roadWidth, roadLength);
+
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(roadGeo, roadMat);
+        seg.rotation.x = -Math.PI / 2;
+        seg.position.set(0, 0, -i * roadLength);
+        roadSegments.push(seg);
+        scene.add(seg);
+      }
+
+      const shoulderGeo = new THREE.BoxGeometry(1.1, 0.25, roadLength * 3);
+      const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x2d3b47, roughness: 1 });
+      const leftShoulder = new THREE.Mesh(shoulderGeo, shoulderMat);
+      leftShoulder.position.set(-(roadWidth * 0.5 + 0.55), 0.12, -roadLength);
+      const rightShoulder = leftShoulder.clone();
+      rightShoulder.position.x = -leftShoulder.position.x;
+      scene.add(leftShoulder, rightShoulder);
+
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 0.65, 3),
+        new THREE.MeshStandardMaterial({ color: 0x2bd8c7, roughness: 0.35, metalness: 0.45 })
+      );
+      body.position.y = 0.6;
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 0.55, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xb7ecff, roughness: 0.08, metalness: 0.75 })
+      );
+      cabin.position.set(0, 1.03, 0.15);
+      const nose = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.35, 1),
+        new THREE.MeshStandardMaterial({ color: 0x11a798, roughness: 0.4, metalness: 0.4 })
+      );
+      nose.position.set(0, 0.45, -1.1);
+      car.add(body, cabin, nose);
+      car.position.set(0, 0, 2.2);
+      scene.add(car);
+
+      const obstacleGeo = new THREE.BoxGeometry(1.8, 1.8, 1.8);
+      const obstacleMats = [0xff7b54, 0xf84e4e, 0xffbd59].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.15 }));
+      const obstacleCount = 22;
+      const obstacles = [];
+      let nextSpawnZ = -34;
+
+      function resetObstacle(mesh, offset = 0) {
+        const lane = laneX[(Math.random() * laneX.length) | 0];
+        const h = 1 + Math.random() * 1.8;
+        mesh.position.x = lane;
+        mesh.position.z = nextSpawnZ - offset;
+        mesh.position.y = h * 0.5;
+        mesh.scale.y = h;
+        mesh.rotation.y = Math.random() * Math.PI;
+        nextSpawnZ -= 12 + Math.random() * 10;
+      }
+
+      for (let i = 0; i < obstacleCount; i++) {
+        const mesh = new THREE.Mesh(obstacleGeo, obstacleMats[i % obstacleMats.length]);
+        resetObstacle(mesh, i * 8);
+        obstacles.push(mesh);
+        scene.add(mesh);
+      }
+
+      const state = {
+        running: false,
+        gameOver: false,
+        score: 0,
+        best: Number(localStorage.getItem("neon-lane-best") || 0),
+        speed: 30,
+        carX: 0,
+        left: false,
+        right: false,
+        keyLeft: false,
+        keyRight: false,
+        tiltSteer: 0,
+        tiltActive: false,
+      };
+      bestEl.textContent = `${Math.floor(state.best)} m`;
+
+      function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function updateControlStyles() {
+        leftBtn.classList.toggle("active", state.left || state.keyLeft);
+        rightBtn.classList.toggle("active", state.right || state.keyRight);
+      }
+
+      function setPress(btn, flag, value) {
+        state[flag] = value;
+        btn.classList.toggle("active", value);
+      }
+
+      function bindHold(btn, flag) {
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setPress(btn, flag, true);
+          btn.setPointerCapture(e.pointerId);
+        });
+        btn.addEventListener("pointerup", () => setPress(btn, flag, false));
+        btn.addEventListener("pointercancel", () => setPress(btn, flag, false));
+        btn.addEventListener("pointerleave", () => setPress(btn, flag, false));
+      }
+
+      bindHold(leftBtn, "left");
+      bindHold(rightBtn, "right");
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "a") state.keyLeft = true;
+        if (e.key === "ArrowRight" || e.key === "d") state.keyRight = true;
+        if ((e.key === " " || e.key === "Enter") && !state.running) {
+          e.preventDefault();
+          startGame();
+        }
+        updateControlStyles();
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "a") state.keyLeft = false;
+        if (e.key === "ArrowRight" || e.key === "d") state.keyRight = false;
+        updateControlStyles();
+      });
+
+      function onOrientation(event) {
+        if (!state.tiltActive) return;
+        const gamma = typeof event.gamma === "number" ? event.gamma : 0;
+        state.tiltSteer = clamp(gamma / 28, -1, 1);
+      }
+
+      function setupTilt() {
+        if (!("DeviceOrientationEvent" in window)) return;
+        tiltBtn.classList.remove("hidden");
+
+        tiltBtn.addEventListener("click", async () => {
+          try {
+            if (typeof DeviceOrientationEvent.requestPermission === "function") {
+              const permission = await DeviceOrientationEvent.requestPermission();
+              if (permission !== "granted") return;
+            }
+            state.tiltActive = true;
+            tiltBtn.textContent = "Tilt Enabled";
+            tiltBtn.disabled = true;
+            window.addEventListener("deviceorientation", onOrientation, { passive: true });
+          } catch (_) {}
+        });
+      }
+
+      setupTilt();
+
+      function resetGameState() {
+        state.score = 0;
+        state.speed = 30;
+        state.carX = 0;
+        state.gameOver = false;
+        nextSpawnZ = -34;
+        car.position.x = 0;
+        car.rotation.z = 0;
+        for (let i = 0; i < obstacles.length; i++) resetObstacle(obstacles[i], i * 8);
+        scoreEl.textContent = "0 m";
+      }
+
+      function startGame() {
+        resetGameState();
+        state.running = true;
+        startOverlay.classList.add("hidden");
+        gameOverOverlay.classList.add("hidden");
+      }
+
+      function endGame() {
+        state.running = false;
+        state.gameOver = true;
+        finalScoreEl.textContent = `You drove ${Math.floor(state.score)} m.`;
+        if (state.score > state.best) {
+          state.best = state.score;
+          localStorage.setItem("neon-lane-best", String(state.best));
+          bestEl.textContent = `${Math.floor(state.best)} m`;
+        }
+        gameOverOverlay.classList.remove("hidden");
+      }
+
+      startBtn.addEventListener("click", startGame);
+      retryBtn.addEventListener("click", startGame);
+
+      function checkCollisions() {
+        const carZ = car.position.z;
+        const carX = car.position.x;
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (Math.abs(o.position.z - carZ) < 1.65 && Math.abs(o.position.x - carX) < 1.28) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function onResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+      window.addEventListener("resize", onResize);
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min((now - last) / 1000, 0.033);
+        last = now;
+
+        if (state.running) {
+          state.speed = Math.min(54, state.speed + dt * 0.9);
+          state.score += state.speed * dt;
+          scoreEl.textContent = `${Math.floor(state.score)} m`;
+
+          const left = (state.left || state.keyLeft) ? 1 : 0;
+          const right = (state.right || state.keyRight) ? 1 : 0;
+          const steer = clamp((right - left) + state.tiltSteer, -1, 1);
+
+          state.carX += steer * dt * 8.8;
+          state.carX = clamp(state.carX, -roadWidth * 0.5 + 1.1, roadWidth * 0.5 - 1.1);
+          car.position.x = lerp(car.position.x, state.carX, 0.34);
+          car.rotation.z = lerp(car.rotation.z, -steer * 0.22, 0.18);
+
+          for (let i = 0; i < roadSegments.length; i++) {
+            const seg = roadSegments[i];
+            seg.position.z += state.speed * dt;
+            if (seg.position.z > roadLength) {
+              seg.position.z -= roadLength * roadSegments.length;
+            }
+          }
+
+          roadTex.offset.y = (roadTex.offset.y + state.speed * dt * 0.015) % 1;
+
+          for (let i = 0; i < obstacles.length; i++) {
+            const o = obstacles[i];
+            o.position.z += state.speed * dt;
+            o.rotation.y += dt * 0.9;
+            if (o.position.z > 10) resetObstacle(o);
+          }
+
+          if (checkCollisions()) endGame();
+        }
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
